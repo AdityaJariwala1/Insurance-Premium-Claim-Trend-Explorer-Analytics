@@ -3,12 +3,12 @@ import streamlit as st
 import pandas as pd
 import numpy as np
 import plotly.express as px
-import plotly.graph_objects as go
 from pathlib import Path
 
-# --------------------------------------------------
-# PAGE CONFIGURATION
-# --------------------------------------------------
+
+# ==================================================
+# 1. PAGE CONFIGURATION
+# ==================================================
 
 st.set_page_config(
     page_title="Insurance Premium & Claim Trend Explorer",
@@ -17,40 +17,41 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-# --------------------------------------------------
-# CUSTOM CSS
-# --------------------------------------------------
+
+# ==================================================
+# 2. CUSTOM CSS
+# ==================================================
 
 st.markdown("""
 <style>
-    .main {
-        background-color: #f7f9fc;
-    }
+.main {
+    background-color: #f7f9fc;
+}
 
-    .main-title {
-        font-size: 32px;
-        font-weight: bold;
-        color: #17365d;
-    }
+.main-title {
+    font-size: 32px;
+    font-weight: bold;
+    color: #17365d;
+}
 
-    .subtitle {
-        color: #64748b;
-        font-size: 15px;
-    }
+.subtitle {
+    color: #64748b;
+    font-size: 15px;
+}
 
-    div[data-testid="stMetric"] {
-        background-color: white;
-        border: 1px solid #e5e7eb;
-        padding: 15px;
-        border-radius: 10px;
-    }
+div[data-testid="stMetric"] {
+    background-color: white;
+    border: 1px solid #e5e7eb;
+    padding: 15px;
+    border-radius: 10px;
+}
 </style>
 """, unsafe_allow_html=True)
 
 
-# --------------------------------------------------
-# APPLICATION TITLE
-# --------------------------------------------------
+# ==================================================
+# 3. APPLICATION HEADER
+# ==================================================
 
 st.markdown(
     '<p class="main-title">Insurance Premium & Claim Trend Explorer</p>',
@@ -58,16 +59,16 @@ st.markdown(
 )
 
 st.markdown(
-    '<p class="subtitle">Descriptive analytics dashboard for insurance portfolio data</p>',
+    '<p class="subtitle">Descriptive analytics for insurance portfolio data</p>',
     unsafe_allow_html=True
 )
 
 st.divider()
 
 
-# --------------------------------------------------
-# REQUIRED DATASET COLUMNS
-# --------------------------------------------------
+# ==================================================
+# 4. REQUIRED DATASET COLUMNS
+# ==================================================
 
 REQUIRED_COLUMNS = [
     "policy_id",
@@ -81,9 +82,9 @@ REQUIRED_COLUMNS = [
 ]
 
 
-# --------------------------------------------------
-# DATA LOADING
-# --------------------------------------------------
+# ==================================================
+# 5. LOAD DATASET
+# ==================================================
 
 @st.cache_data
 def load_data(file):
@@ -98,6 +99,7 @@ def find_default_dataset():
     ]
 
     for path in possible_paths:
+
         if path.exists():
             return path
 
@@ -105,35 +107,40 @@ def find_default_dataset():
 
 
 uploaded_file = st.sidebar.file_uploader(
-    "Upload Insurance Dataset (CSV)",
+    "Upload Insurance Dataset",
     type=["csv"]
 )
 
 try:
 
     if uploaded_file is not None:
+
         df = load_data(uploaded_file)
 
     else:
+
         default_path = find_default_dataset()
 
         if default_path is None:
+
             st.info(
-                "Please upload your insurance_data.csv file "
-                "using the sidebar to start the dashboard."
+                "Please upload your insurance_data.csv "
+                "file using the sidebar."
             )
+
             st.stop()
 
         df = load_data(default_path)
 
 except Exception as error:
-    st.error(f"Unable to load dataset: {error}")
+
+    st.error(f"Dataset loading error: {error}")
     st.stop()
 
 
-# --------------------------------------------------
-# COLUMN NAME STANDARDIZATION
-# --------------------------------------------------
+# ==================================================
+# 6. STANDARDIZE COLUMN NAMES
+# ==================================================
 
 df.columns = (
     df.columns
@@ -141,11 +148,6 @@ df.columns = (
     .str.lower()
     .str.replace(" ", "_")
 )
-
-
-# --------------------------------------------------
-# CHECK REQUIRED COLUMNS
-# --------------------------------------------------
 
 missing_columns = [
     col for col in REQUIRED_COLUMNS
@@ -155,34 +157,34 @@ missing_columns = [
 if missing_columns:
 
     st.error(
-        "Your dataset is missing these required columns: "
+        "Missing required columns: "
         + ", ".join(missing_columns)
     )
 
     st.write("Available columns:", list(df.columns))
 
-    st.info(
-        "Please check your CSV column names and upload the corrected dataset."
-    )
-
     st.stop()
 
 
-# --------------------------------------------------
-# DATA CLEANING
-# --------------------------------------------------
+# ==================================================
+# 7. DATA CLEANING
+# ==================================================
 
 df = df.copy()
 
-# Remove duplicate records
 original_rows = len(df)
 
+# Remove duplicate rows
 df = df.drop_duplicates()
 
 duplicate_rows = original_rows - len(df)
 
-# Clean text columns
-df["policy_id"] = df["policy_id"].astype("string").str.strip()
+# Standardize text columns
+df["policy_id"] = (
+    df["policy_id"]
+    .astype("string")
+    .str.strip()
+)
 
 df["policy_type"] = (
     df["policy_type"]
@@ -217,33 +219,44 @@ numeric_columns = [
 ]
 
 for col in numeric_columns:
+
     df[col] = pd.to_numeric(
         df[col],
         errors="coerce"
     )
 
-# Count missing values before filling numeric fields
-missing_numeric = df[numeric_columns].isna().sum().sum()
-
-# Remove records with missing essential information
-df = df.dropna(
-    subset=[
-        "policy_id",
-        "policy_type",
-        "start_date",
-        "end_date",
-        "premium",
-        "claim_count",
-        "claim_amount",
-        "claim_status"
-    ]
+# Count missing numeric values
+missing_numeric = int(
+    df[numeric_columns].isna().sum().sum()
 )
 
-# --------------------------------------------------
-# DATA VALIDATION
-# --------------------------------------------------
+# Remove records with missing essential values
+before_missing_removal = len(df)
 
-df["valid_period"] = df["end_date"] >= df["start_date"]
+df = df.dropna(
+    subset=REQUIRED_COLUMNS
+)
+
+missing_records_removed = (
+    before_missing_removal - len(df)
+)
+
+if df.empty:
+
+    st.error(
+        "No records remain after removing incomplete data."
+    )
+
+    st.stop()
+
+
+# ==================================================
+# 8. DATA VALIDATION
+# ==================================================
+
+df["valid_period"] = (
+    df["end_date"] >= df["start_date"]
+)
 
 df["valid_amounts"] = (
     (df["premium"] >= 0) &
@@ -261,22 +274,28 @@ df["valid_record"] = (
     df["valid_claim_count"]
 )
 
-invalid_records = int((~df["valid_record"]).sum())
+invalid_records = int(
+    (~df["valid_record"]).sum()
+)
 
-# Keep only valid records for analytics
-valid_df = df[df["valid_record"]].copy()
+# Keep valid records for analysis
+valid_df = df[
+    df["valid_record"]
+].copy()
 
 if valid_df.empty:
+
     st.error(
-        "No valid records are available after data validation. "
-        "Please check your dates and numeric values."
+        "No valid records found. "
+        "Please check your dates and numerical values."
     )
+
     st.stop()
 
 
-# --------------------------------------------------
-# SIDEBAR FILTERS
-# --------------------------------------------------
+# ==================================================
+# 9. SIDEBAR FILTERS
+# ==================================================
 
 st.sidebar.divider()
 st.sidebar.header("Dashboard Filters")
@@ -285,14 +304,14 @@ policy_options = sorted(
     valid_df["policy_type"].dropna().unique().tolist()
 )
 
+status_options = sorted(
+    valid_df["claim_status"].dropna().unique().tolist()
+)
+
 selected_policy = st.sidebar.multiselect(
     "Select Policy Type",
     options=policy_options,
     default=policy_options
-)
-
-status_options = sorted(
-    valid_df["claim_status"].dropna().unique().tolist()
 )
 
 selected_status = st.sidebar.multiselect(
@@ -307,13 +326,17 @@ filtered_df = valid_df[
 ].copy()
 
 if filtered_df.empty:
-    st.warning("No records match the selected filters.")
+
+    st.warning(
+        "No records match your selected filters."
+    )
+
     st.stop()
 
 
-# --------------------------------------------------
-# CALCULATE KEY PERFORMANCE INDICATORS
-# --------------------------------------------------
+# ==================================================
+# 10. CALCULATE MAIN METRICS
+# ==================================================
 
 total_policies = filtered_df["policy_id"].nunique()
 
@@ -334,9 +357,9 @@ claim_premium_ratio = (
 )
 
 
-# --------------------------------------------------
-# DASHBOARD METRICS
-# --------------------------------------------------
+# ==================================================
+# 11. DASHBOARD OVERVIEW
+# ==================================================
 
 st.subheader("Portfolio Overview")
 
@@ -376,15 +399,15 @@ col6.metric(
 
 st.caption(
     "Claim frequency = recorded claim count / distinct policies. "
-    "Claim-to-premium ratio = total claim amount / total premium × 100."
+    "Claim-to-premium ratio = claim amount / premium × 100."
 )
 
 st.divider()
 
 
-# --------------------------------------------------
-# POLICY TYPE ANALYSIS
-# --------------------------------------------------
+# ==================================================
+# 12. POLICY TYPE ANALYSIS
+# ==================================================
 
 st.subheader("Policy Type Analysis")
 
@@ -409,6 +432,7 @@ portfolio_summary["claim_premium_ratio"] = (
     portfolio_summary["total_premium"].replace(0, np.nan)
 ) * 100
 
+
 chart1, chart2 = st.columns(2)
 
 with chart1:
@@ -421,12 +445,16 @@ with chart1:
         title="Total Premium by Policy Type",
         labels={
             "policy_type": "Policy Type",
-            "total_premium": "Premium Amount (₹)"
+            "total_premium": "Premium (₹)"
         },
         text_auto=".2s"
     )
 
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(
+        fig,
+        use_container_width=True
+    )
+
 
 with chart2:
 
@@ -443,12 +471,15 @@ with chart2:
         text_auto=".2s"
     )
 
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(
+        fig,
+        use_container_width=True
+    )
 
 
-# --------------------------------------------------
-# CLAIM STATUS ANALYSIS
-# --------------------------------------------------
+# ==================================================
+# 13. CLAIM STATUS ANALYSIS
+# ==================================================
 
 st.divider()
 
@@ -468,23 +499,26 @@ fig = px.pie(
     hole=0.4
 )
 
-st.plotly_chart(fig, use_container_width=True)
+st.plotly_chart(
+    fig,
+    use_container_width=True
+)
 
 
-# --------------------------------------------------
-# CLAIM FREQUENCY ANALYSIS
-# --------------------------------------------------
+# ==================================================
+# 14. CLAIM FREQUENCY ANALYSIS
+# ==================================================
 
 st.divider()
 
-st.subheader("Claim Frequency Analysis")
+st.subheader("Claim Frequency by Policy Type")
 
 fig = px.bar(
     portfolio_summary,
     x="policy_type",
     y="claim_frequency",
     color="policy_type",
-    title="Claim Frequency by Policy Type",
+    title="Claim Frequency Analysis",
     labels={
         "policy_type": "Policy Type",
         "claim_frequency": "Claims per Policy"
@@ -492,109 +526,256 @@ fig = px.bar(
     text_auto=".2f"
 )
 
-st.plotly_chart(fig, use_container_width=True)
+st.plotly_chart(
+    fig,
+    use_container_width=True
+)
 
 
-# --------------------------------------------------
-# TIME PERIOD ANALYSIS
-# --------------------------------------------------
+# ==================================================
+# 15. MONTHLY, QUARTERLY AND YEARLY ANALYSIS
+# ==================================================
 
 st.divider()
 
-st.subheader("Time Period Analysis")
+st.subheader("Monthly, Quarterly and Yearly Comparison")
+
+st.write(
+    "Compare insurance premiums, claim amounts and claim "
+    "frequency across different time periods."
+)
 
 time_df = filtered_df.copy()
 
+# Create monthly period
 time_df["month"] = (
     time_df["start_date"]
     .dt.to_period("M")
     .astype(str)
 )
 
-monthly_summary = (
-    time_df.groupby("month")
-    .agg(
-        total_premium=("premium", "sum"),
-        total_claim_amount=("claim_amount", "sum"),
-        total_claims=("claim_count", "sum"),
-        total_policies=("policy_id", "nunique")
-    )
-    .reset_index()
+# Create quarterly period
+time_df["quarter"] = (
+    time_df["start_date"]
+    .dt.to_period("Q")
+    .astype(str)
 )
 
-monthly_summary["claim_frequency"] = (
-    monthly_summary["total_claims"] /
-    monthly_summary["total_policies"].replace(0, np.nan)
+# Create yearly period
+time_df["year"] = (
+    time_df["start_date"]
+    .dt.year
+    .astype(str)
 )
 
-time_col1, time_col2 = st.columns(2)
 
-with time_col1:
+# ==================================================
+# 16. PERIOD SUMMARY FUNCTION
+# ==================================================
 
-    fig = px.line(
-        monthly_summary,
-        x="month",
-        y="total_premium",
-        markers=True,
-        title="Monthly Premium Trend",
-        labels={
-            "month": "Month",
-            "total_premium": "Premium Amount (₹)"
-        }
+def create_period_summary(data, period_column):
+
+    summary = (
+        data.groupby(period_column)
+        .agg(
+            total_premium=("premium", "sum"),
+            total_claim_amount=("claim_amount", "sum"),
+            total_claims=("claim_count", "sum"),
+            total_policies=("policy_id", "nunique")
+        )
+        .reset_index()
     )
 
-    st.plotly_chart(fig, use_container_width=True)
-
-with time_col2:
-
-    fig = px.line(
-        monthly_summary,
-        x="month",
-        y="total_claim_amount",
-        markers=True,
-        title="Monthly Claim Amount Trend",
-        labels={
-            "month": "Month",
-            "total_claim_amount": "Claim Amount (₹)"
-        }
+    summary["claim_frequency"] = (
+        summary["total_claims"] /
+        summary["total_policies"].replace(0, np.nan)
     )
 
-    st.plotly_chart(fig, use_container_width=True)
+    summary["claim_premium_ratio"] = (
+        summary["total_claim_amount"] /
+        summary["total_premium"].replace(0, np.nan)
+    ) * 100
+
+    return summary
 
 
-# --------------------------------------------------
-# CLAIM-TO-PREMIUM RATIO ANALYSIS
-# --------------------------------------------------
+# Generate all summaries
 
-st.divider()
+monthly_summary = create_period_summary(
+    time_df,
+    "month"
+)
 
-st.subheader("Claim-to-Premium Ratio by Policy Type")
+quarterly_summary = create_period_summary(
+    time_df,
+    "quarter"
+)
+
+yearly_summary = create_period_summary(
+    time_df,
+    "year"
+)
+
+
+# ==================================================
+# 17. SELECT COMPARISON PERIOD
+# ==================================================
+
+analysis_type = st.radio(
+    "Choose Comparison Period",
+    ["Monthly", "Quarterly", "Yearly"],
+    horizontal=True
+)
+
+if analysis_type == "Monthly":
+
+    selected_summary = monthly_summary
+    period_column = "month"
+
+elif analysis_type == "Quarterly":
+
+    selected_summary = quarterly_summary
+    period_column = "quarter"
+
+else:
+
+    selected_summary = yearly_summary
+    period_column = "year"
+
+
+# ==================================================
+# 18. PREMIUM COMPARISON
+# ==================================================
+
+st.subheader(
+    f"{analysis_type} Premium Comparison"
+)
 
 fig = px.bar(
-    portfolio_summary,
-    x="policy_type",
-    y="claim_premium_ratio",
-    color="policy_type",
-    title="Claim-to-Premium Ratio (%)",
+    selected_summary,
+    x=period_column,
+    y="total_premium",
+    color=period_column,
+    title=f"{analysis_type} Premium Trend",
     labels={
-        "policy_type": "Policy Type",
+        period_column: analysis_type,
+        "total_premium": "Premium Amount (₹)"
+    },
+    text_auto=".2s"
+)
+
+st.plotly_chart(
+    fig,
+    use_container_width=True
+)
+
+
+# ==================================================
+# 19. CLAIM AMOUNT COMPARISON
+# ==================================================
+
+st.subheader(
+    f"{analysis_type} Claim Amount Comparison"
+)
+
+fig = px.bar(
+    selected_summary,
+    x=period_column,
+    y="total_claim_amount",
+    color=period_column,
+    title=f"{analysis_type} Claim Amount Trend",
+    labels={
+        period_column: analysis_type,
+        "total_claim_amount": "Claim Amount (₹)"
+    },
+    text_auto=".2s"
+)
+
+st.plotly_chart(
+    fig,
+    use_container_width=True
+)
+
+
+# ==================================================
+# 20. CLAIM FREQUENCY COMPARISON
+# ==================================================
+
+st.subheader(
+    f"{analysis_type} Claim Frequency"
+)
+
+fig = px.line(
+    selected_summary,
+    x=period_column,
+    y="claim_frequency",
+    markers=True,
+    title=f"{analysis_type} Claim Frequency Trend",
+    labels={
+        period_column: analysis_type,
+        "claim_frequency": "Claims per Policy"
+    }
+)
+
+st.plotly_chart(
+    fig,
+    use_container_width=True
+)
+
+
+# ==================================================
+# 21. CLAIM-TO-PREMIUM RATIO COMPARISON
+# ==================================================
+
+st.subheader(
+    f"{analysis_type} Claim-to-Premium Ratio"
+)
+
+fig = px.bar(
+    selected_summary,
+    x=period_column,
+    y="claim_premium_ratio",
+    color=period_column,
+    title=f"{analysis_type} Claim-to-Premium Ratio",
+    labels={
+        period_column: analysis_type,
         "claim_premium_ratio": "Ratio (%)"
     },
     text_auto=".2f"
 )
 
-st.plotly_chart(fig, use_container_width=True)
+st.plotly_chart(
+    fig,
+    use_container_width=True
+)
 
 
-# --------------------------------------------------
-# DATA VALIDATION REPORT
-# --------------------------------------------------
+# ==================================================
+# 22. PERIOD SUMMARY TABLE
+# ==================================================
+
+st.subheader(
+    f"{analysis_type} Summary Table"
+)
+
+st.dataframe(
+    selected_summary.round(2),
+    use_container_width=True,
+    hide_index=True
+)
+
+
+# ==================================================
+# 23. DATA CLEANING AND VALIDATION REPORT
+# ==================================================
 
 st.divider()
 
-st.subheader("Data Cleaning & Validation Report")
+st.subheader("Data Cleaning and Validation Report")
 
-report_col1, report_col2, report_col3 = st.columns(3)
+report_col1, report_col2, report_col3, report_col4 = (
+    st.columns(4)
+)
 
 report_col1.metric(
     "Original Records",
@@ -602,18 +783,24 @@ report_col1.metric(
 )
 
 report_col2.metric(
-    "Duplicate Records Removed",
+    "Duplicates Removed",
     f"{duplicate_rows:,}"
 )
 
 report_col3.metric(
+    "Missing Records Removed",
+    f"{missing_records_removed:,}"
+)
+
+report_col4.metric(
     "Invalid Records",
     f"{invalid_records:,}"
 )
 
 st.write(
-    "Missing numeric values detected before removing incomplete records:",
-    int(missing_numeric)
+    "Missing numeric values detected before incomplete "
+    "records were removed:",
+    missing_numeric
 )
 
 validation_summary = pd.DataFrame({
@@ -622,11 +809,13 @@ validation_summary = pd.DataFrame({
         "Non-negative Premium and Claim Amount",
         "Non-negative Whole-number Claim Count"
     ],
+
     "Passed Records": [
         int(df["valid_period"].sum()),
         int(df["valid_amounts"].sum()),
         int(df["valid_claim_count"].sum())
     ],
+
     "Failed Records": [
         int((~df["valid_period"]).sum()),
         int((~df["valid_amounts"]).sum()),
@@ -641,13 +830,13 @@ st.dataframe(
 )
 
 
-# --------------------------------------------------
-# PORTFOLIO SUMMARY TABLE
-# --------------------------------------------------
+# ==================================================
+# 24. PORTFOLIO SUMMARY TABLE
+# ==================================================
 
 st.divider()
 
-st.subheader("Portfolio Summary Table")
+st.subheader("Portfolio Summary")
 
 st.dataframe(
     portfolio_summary.round(2),
@@ -656,32 +845,36 @@ st.dataframe(
 )
 
 
-# --------------------------------------------------
-# FILTERED DATA TABLE
-# --------------------------------------------------
+# ==================================================
+# 25. FILTERED DATASET
+# ==================================================
 
 st.divider()
 
 st.subheader("Filtered Insurance Dataset")
 
+display_df = filtered_df.drop(
+    columns=[
+        "valid_period",
+        "valid_amounts",
+        "valid_claim_count",
+        "valid_record"
+    ],
+    errors="ignore"
+)
+
 st.dataframe(
-    filtered_df.drop(
-        columns=[
-            "valid_period",
-            "valid_amounts",
-            "valid_claim_count",
-            "valid_record"
-        ],
-        errors="ignore"
-    ),
+    display_df,
     use_container_width=True,
     hide_index=True
 )
 
 
-# --------------------------------------------------
-# DOWNLOAD REPORTS
-# --------------------------------------------------
+# ==================================================
+# 26. DOWNLOAD REPORTS
+# ==================================================
+
+st.divider()
 
 st.subheader("Download Reports")
 
@@ -700,6 +893,7 @@ with download_col1:
         mime="text/csv"
     )
 
+
 with download_col2:
 
     summary_data = portfolio_summary.to_csv(
@@ -714,26 +908,28 @@ with download_col2:
     )
 
 
-# --------------------------------------------------
-# FOOTER
-# --------------------------------------------------
+# ==================================================
+# 27. FOOTER
+# ==================================================
 
 st.divider()
 
 st.markdown("""
 ### About This Project
 
-The Insurance Premium and Claim Trend Explorer is a descriptive
-analytics application designed to explore synthetic insurance
-portfolio data.
+Insurance Premium and Claim Trend Explorer is a
+descriptive analytics application designed to analyze
+insurance portfolio data.
 
-**Limitations:**
-- The dataset may contain synthetic records.
-- Trends are descriptive and do not establish causation.
-- Policy start dates are used for time analysis; they are not
-  actual claim occurrence dates.
-- The dashboard does not determine individual coverage,
-  claim approval, or eligibility.
+**Project Limitations:**
+
+- The application may use synthetic insurance records.
+- Results depend on the quality of the uploaded dataset.
+- Monthly, quarterly and yearly comparisons use policy start dates.
+- These comparisons do not represent actual claim occurrence dates.
+- Descriptive trends do not establish causation.
+- The application does not determine individual policy
+  coverage, claim approval or eligibility.
 """)
 
 st.caption(
